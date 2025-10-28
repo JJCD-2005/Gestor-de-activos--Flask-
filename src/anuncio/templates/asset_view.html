@@ -1,24 +1,119 @@
 {% extends "base_template.html" %}
+{% import "macros.html" as macros %}
+
+{% block title %}Detalle: {{ asset.title }}{% endblock %}
 
 {% block content %}
-<div class="ad-detail-view">
-    <h1>Ficha Técnica del Activo: {{ asset.name }}</h1>
-    
-    <span class="ad-detail-price">Valor Contable: ${{ "{:,.2f}".format(asset.value) }}</span>
+    <div class="content-card">
+        <h2 style="color: var(--primary-dark); border-bottom: none; margin-top: 0;">Detalles del Activo: {{ asset.title }}</h2>
+        
+        <hr style="border-color: var(--border-color); margin: 15px 0;">
+        
+        <div class="asset-info-grid">
+            <div>
+                <h3>Información General</h3>
+                <p><strong>Valor de Compra:</strong> <span class="value">${{ "{:,.2f}".format(asset.purchase_value) }}</span></p>
+                
+                <p><strong>Fecha de Compra:</strong> {{ asset.purchase_date.strftime('%Y-%m-%d') }}</p>
+                <p><strong>Ubicación:</strong> {{ asset.location }}</p>
+                
 
-    <div class="ad-detail-meta-info">
-        <p><strong>ID/Nombre:</strong> {{ asset.name }}</p>
-        <p><strong>Registrado por:</strong> {{ asset.author.name }}</p>
-        <p><strong>Fecha de registro:</strong> {{ asset.timestamp.strftime('%Y-%m-%d %H:%M') }}</p>
+                <p><strong>Vida Útil Estimada:</strong> {{ asset.life_expectancy_years }} años</p>
+                <p><strong>Registrado por:</strong> {{ asset.author.username }}</p>
+                <p><strong>Fecha de Registro:</strong> {{ asset.registration_date.strftime('%Y-%m-%d %H:%M:%S') }}</p>
+
+                <hr style="border-color: var(--border-color); margin: 25px 0;">
+
+                <h3>Descripción Detallada</h3>
+                <blockquote style="margin: 0; padding: 15px; background-color: var(--secondary-color); border-left: 5px solid var(--primary-color); border-radius: 4px;">
+                    {{ asset.description | default("No se proporcionó descripción.") }}
+                </blockquote>
+            </div>
+            
+            <div class="status-change-box">
+                <h4>Estado Actual</h4>
+                <p style="font-size: 1.5em; font-weight: bold; margin-bottom: 5px;">
+                    <span class="status-box status-{{ asset.current_status | lower | replace(' ', '') | replace('ó', 'o') }}">
+                        {{ asset.current_status }}
+                    </span>
+                </p>
+                
+                {% if asset.status_due_date %}
+                    <p style="color: var(--danger-color); font-weight: bold; margin-bottom: 15px;">
+                        Fecha Límite: {{ asset.status_due_date.strftime('%Y-%m-%d') }}
+                    </p>
+                {% else %}
+                    <p style="color: var(--text-color-light); margin-bottom: 15px;">Sin fecha límite establecida.</p>
+                {% endif %}
+                <form method="POST" action="{{ url_for('change_status', slug=asset.slug) }}">
+                    {{ form.hidden_tag() }}
+                    
+                    <div class="form-group">
+                        {{ form.new_status.label(class="form-label") }}
+                        {{ form.new_status(class="form-control") }}
+                        {% for error in form.new_status.errors %}
+                            <span class="error-message">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+
+                    <div class="form-group">
+                        {{ form.status_due_date.label(class="form-label") }}
+                        {{ form.status_due_date(class="form-control", type="date") }}
+                        <small style="color: var(--text-color-light);">Si se define, el estado volverá automáticamente a 'Activo' al pasar esta fecha.</small>
+                        {% for error in form.status_due_date.errors %}
+                            <span class="error-message">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                    {{ form.submit(class="button-link", style="width: 100%;") }}
+                </form>
+            </div>
+        </div>
+        
+        <hr style="border-color: var(--border-color); margin: 25px 0;">
+
+        <h3>Historial de Cambios de Estado</h3>
+        {% if asset.history.all() %}
+            <div class="table-scroll">
+                <table class="history-table">
+                    <thead>
+                        <tr>
+                            <th>Fecha de Cambio</th>
+                            <th>Estado Anterior</th>
+                            <th>Nuevo Estado</th>
+                            <th>Usuario</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for record in asset.history.all() %}
+                        <tr>
+                            <td>{{ record.change_date.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                            <td>
+                                {% if record.old_status %}
+                                    <span class="status-box status-{{ record.old_status | lower | replace(' ', '') | replace('ó', 'o') }}" style="font-weight: normal;">{{ record.old_status }}</span>
+                                {% else %}
+                                    N/A (Registro Inicial)
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="status-box status-{{ record.new_status | lower | replace(' ', '') | replace('ó', 'o') }}" style="font-weight: normal;">{{ record.new_status }}</span>
+                            </td>
+                            <td>{{ record.user.username }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p>No hay historial de cambios registrado para este activo.</p>
+        {% endif %}
+
+        
+        <div style="margin-top: 30px; text-align: center;">
+            <a href="{{ url_for('index') }}" class="button-link" style="background-color: var(--text-color) !important;">
+                Volver al Dashboard
+            </a>
+        </div>
+        
     </div>
 
-    <h2>Descripción y Localización</h2>
-    <div class="ad-detail-description">
-        <p>{{ asset.description }}</p>
-    </div>
-
-    <div style="margin-top: 30px; text-align: center;">
-        <a href="{{ url_for('index') }}" class="button-link" style="background-color: #6c757d;">Volver al Listado</a>
-    </div>
-</div>
 {% endblock %}

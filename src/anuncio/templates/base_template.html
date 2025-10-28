@@ -1,24 +1,27 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ title }} - Gestión de Activos Empresarial</title> 
+    <title>{% block title %}Gestión de Activos{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
-    <header class="header-nav">
-        <div class="nav-content">
-            <a class="logo" href="{{ url_for('index') }}">Gestión de Activos</a>
-            <nav class="nav-links">
-                {% if current_user.is_authenticated %}
-                    <a href="{{ url_for('register_asset') }}">Registrar Activo</a>
-                    <span style="font-style: italic;">Bienvenido, {{ current_user.name }}</span> 
-                    <a href="{{ url_for('logout') }}">Salir</a>
-                {% else %}
-                    <a href="{{ url_for('login') }}">Acceder</a>
-                    <a href="{{ url_for('signup') }}">Registrar</a>
-                {% endif %}
+
+    <header class="navbar">
+        <div class="container">
+            <a class="navbar-brand" href="{{ url_for('index') }}">Gestión de Activos</a>
+            <nav class="navbar-menu">
+                <ul>
+                    {% if current_user.is_authenticated %}
+                        <li><a href="{{ url_for('register_asset') }}">Registrar Activo</a></li>
+                        <li><span style="color: white;">Conectado: {{ current_user.username }}</span></li>
+                        <li><a href="{{ url_for('logout') }}">Cerrar Sesión</a></li>
+                    {% else %}
+                        <li><a href="{{ url_for('signup') }}">Registrar Cuenta</a></li>
+                        <li><a href="{{ url_for('login') }}">Iniciar Sesión</a></li>
+                    {% endif %}
+                </ul>
             </nav>
         </div>
     </header>
@@ -27,19 +30,18 @@
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
                 {% for category, message in messages %}
-                    <div class="flash-message flash-{{ category if category != 'message' else 'info' }}">
-                        {{ message }}
-                    </div>
+                    <div class="flash-message {{ category }}">{{ message }}</div>
                 {% endfor %}
             {% endif %}
         {% endwith %}
-        {% block content %}{% endblock %}
+
+        {% block content %}
+        {% endblock %}
     </div>
 
-    <footer>
-        <div class="container">
-            <p>&copy; {{ now().year }} Sistema de Gestión de Activos Empresarial.</p> 
-        </div>
+    <footer style="text-align: center; margin-top: 50px; padding: 20px; color: var(--light-text-color); font-size: 0.85em;">
+        &copy; 2025 Sistema de Gestión de Activos Empresarial.
     </footer>
+
 </body>
 </html>

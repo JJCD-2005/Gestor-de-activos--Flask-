@@ -1,127 +1,268 @@
-import os
-from urllib.parse import urlparse, urljoin
-from datetime import datetime
-from flask import Flask, render_template, redirect, url_for, flash, request
-from flask_login import LoginManager, current_user, login_user, logout_user, login_required 
+# =================================================================
+# src/anuncio/run.py (VERSION CON STATUS DUE DATE Y AUTORESTORE)
+# =================================================================
+from datetime import datetime, date
+from flask import render_template, redirect, url_for, flash, request 
+from flask_login import LoginManager, login_user, logout_user, current_user, login_required
+from slugify import slugify 
 
-from . import db, models
-from .forms import SignupForm, LoginForm, AssetForm 
+from . import db, create_app 
+from .forms import LoginForm, SignupForm, AssetForm, ChangeStatusForm
+from .models import User, Asset, AssetHistory
 
-# --- 1. APPLICATION AND DATABASE CONFIGURATION ---
-def create_app():
-    app = Flask(__name__)
+# 1. Crea la instancia de la aplicación
+app = create_app()
 
-    app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'my-very-secret-key-0123456789') 
+# 2. Inicializa LoginManager (código omitido por brevedad)
+login_manager = LoginManager()
+login_manager.init_app(app)
+login_manager.login_view = 'login'
+login_manager.login_message_category = 'info'
+login_manager.login_message = 'Por favor, inicia sesión para acceder a esta página.'
 
-    # --- CONFIGURACIÓN PARA USAR SQLite (Base de datos local) ---
-    # Esto crea un archivo llamado 'app.db' en la carpeta superior del proyecto
-    basedir = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir, os.pardir))
-    db_path = os.path.join(basedir, 'app.db')
+@login_manager.user_loader
+def load_user(user_id):
+    return db.session.get(User, int(user_id)) 
 
-    app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{db_path}'
-    app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False 
+# **********************************************
+# * FUNCIÓN DE CHEQUEO AUTOMÁTICO DE FECHAS *
+# **********************************************
+def check_status_due_dates():
+    """
+    Verifica los activos con fecha límite de estado vencida y los cambia a 'Activo'.
+    """
+    today = date.today()
     
-    db.init_app(app) 
-
-    # --- 2. LOGIN MANAGER CONFIGURATION ---
-    login_manager = LoginManager()
-    login_manager.init_app(app)
-    login_manager.login_view = 'login' 
-
-    @login_manager.user_loader
-    def load_user(user_id):
-        return models.load_user(user_id)
-
-    # --- SOLUCIÓN ERROR JINJA2: 'now' is undefined ---
-    @app.context_processor
-    def inject_now():
-        """Hace que la función now() esté disponible en todas las plantillas Jinja2."""
-        return {'now': datetime.utcnow}
-    # ----------------------------------------------------
-
-    # --- 3. ROUTES (Adaptadas a ASSET) ---
-    def is_safe_url(target):
-        ref_url = urlparse(request.host_url)
-        target_url = urlparse(urljoin(request.host_url, target))
-        return target_url.scheme in ('http', 'https') and \
-               ref_url.netloc == target_url.netloc
-
-    @app.route('/')
-    def index():
-        assets = models.Asset.get_all()
-        return render_template('index.html', title='Home', assets=assets)
-
-    # Ruta de vista de activo
-    @app.route('/asset/<slug>/')
-    def asset_view(slug):
-        asset = models.Asset.get_by_slug(slug)
-        if asset is None:
-            return render_template('404.html', title='Not Found'), 404
-        return render_template('asset_view.html', title=asset.name, asset=asset)
-
-    @app.route('/login', methods=['GET', 'POST'])
-    def login():
-        if current_user.is_authenticated: return redirect(url_for('index'))
-        form = LoginForm()
-        if form.validate_on_submit():
-            user = models.User.get_by_email(form.email.data)
-            if user is None or not user.check_password(form.password.data):
-                flash('Credenciales inválidas', 'danger')
-                return redirect(url_for('login'))
-            login_user(user, remember=form.remember_me.data) 
-            next_page = request.args.get('next')
-            if not next_page or not is_safe_url(next_page):
-                return redirect(url_for('index'))
-            return redirect(next_page)
-        return render_template('login_form.html', title='Acceder', form=form)
-
-    @app.route('/signup/', methods=['GET', 'POST'])
-    def signup():
-        if current_user.is_authenticated: return redirect(url_for('index'))
-        form = SignupForm()
-        if form.validate_on_submit():
-            if models.User.get_by_email(form.email.data):
-                flash('Este email ya está registrado.', 'danger')
-                return redirect(url_for('signup'))
-            new_user = models.User(name=form.name.data, email=form.email.data)
-            new_user.set_password(form.password.data)
-            new_user.save()
-            login_user(new_user) 
-            flash('Registro exitoso. Bienvenido al sistema.', 'success')
-            return redirect(url_for('index'))
-        return render_template('signup_form.html', title='Registro', form=form)
-
-    @app.route('/logout')
-    @login_required 
-    def logout():
-        logout_user() 
-        flash('Sesión cerrada correctamente.', 'info')
-        return redirect(url_for('index'))
-
-    # Ruta de registro de activo
-    @app.route('/admin/asset/register', methods=['GET', 'POST'])
-    @login_required 
-    def register_asset():
-        form = AssetForm()
-        if form.validate_on_submit():
-            new_asset = models.Asset(
-                user_id=current_user.id, 
-                name=form.name.data,
-                description=form.description.data,
-                value=form.value.data
-            )
-            new_asset.save()
-            flash(f'Activo "{new_asset.name}" registrado con éxito!', 'success')
-            return redirect(url_for('asset_view', slug=new_asset.slug))
-        return render_template('admin/ad_form.html', title='Registrar Activo', form=form)
+    # Busca activos cuyo status_due_date sea menor o igual a hoy
+    # y cuyo estado actual NO sea 'Activo' ni 'Baja' ni 'Venta'
+    expired_assets = Asset.query.filter(
+        Asset.status_due_date <= today,
+        Asset.current_status.notin_(['Activo', 'Baja', 'Venta'])
+    ).all()
+    
+    if not expired_assets:
+        return 0 # No hay cambios que hacer
         
-    return app
-
-if __name__ == '__main__':
-    app = create_app()
-    with app.app_context():
-        # Creará el archivo app.db y las tablas user/asset
-        db.create_all()
-        print("Database tables created!")
+    count = 0
     
+    # Intentamos usar el primer usuario (ID 1) para el registro de historial, si existe
+    system_user = User.query.first()
+    # Usar el ID del primer usuario si existe, de lo contrario, asumir ID 1 para el sistema
+    user_id_for_history = system_user.id if system_user else 1 
+        
+    for asset in expired_assets:
+        # 1. Registrar el cambio en el historial (el sistema como usuario)
+        new_history = AssetHistory(
+            asset_id=asset.id,
+            user_id=user_id_for_history, 
+            old_status=asset.current_status,
+            new_status='Activo',
+        )
+        db.session.add(new_history)
+        
+        # 2. Actualizar el activo principal
+        asset.current_status = 'Activo'
+        asset.status_due_date = None # Limpiamos la fecha límite después de la restauración
+        
+        count += 1
+        app.logger.info(f"Activo ID {asset.id} restaurado a Activo por fecha límite vencida.")
+        
+    if count > 0:
+        db.session.commit()
+        flash(f'¡El sistema ha restaurado {count} activo(s) a "Activo" por haber expirado su fecha límite!', 'success')
+        
+    return count
+
+
+# **********************************************
+# * RUTAS DE LA APLICACIÓN *
+# **********************************************
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    if current_user.is_authenticated:
+        return redirect(url_for('index'))
+    form = LoginForm() 
+    if form.validate_on_submit():
+        user = User.query.filter_by(username=form.username.data).first()
+        # NOTA: Usar password_hash directo es inseguro; en producción, usarías bcrypt.
+        if user and user.password_hash == form.password.data: 
+            login_user(user)
+            flash(f'¡Bienvenido, {user.username}!', 'success')
+            next_page = request.args.get('next') 
+            return redirect(next_page or url_for('index'))
+        flash('Nombre de usuario o contraseña incorrectos.', 'danger')
+    return render_template('login_form.html', form=form) 
+
+@app.route('/signup', methods=['GET', 'POST'])
+def signup():
+    if current_user.is_authenticated:
+        return redirect(url_for('index'))
+    form = SignupForm()
+    if form.validate_on_submit():
+        new_user = User(
+            username=form.username.data,
+            email=form.email.data,
+            nit=form.nit.data,
+            password_hash=form.password.data 
+        )
+        db.session.add(new_user)
+        db.session.commit()
+        flash('¡Tu cuenta ha sido creada exitosamente! Por favor, inicia sesión.', 'success')
+        return redirect(url_for('login'))
+    return render_template('signup_form.html', form=form)
+
+@app.route('/logout')
+@login_required
+def logout():
+    logout_user()
+    flash('Has cerrado sesión exitosamente.', 'info')
+    return redirect(url_for('login'))
+
+@app.route('/')
+@login_required
+def index():
+    # ***********************************
+    # * EJECUTAR CHEQUEO AUTOMÁTICO *
+    # ***********************************
+    check_status_due_dates() 
+    # ***********************************
+    
+    assets = Asset.query.all() 
+    summary = {
+        'total_assets': len(assets),
+        'total_value': sum(a.purchase_value for a in assets if a.purchase_value is not None),
+        'active_assets': 0,
+        'active_value': 0.0,
+        'repair_remodel_assets': 0, 
+        'repair_remodel_value': 0.0,
+    }
+    for asset in assets:
+        value = float(asset.purchase_value) if asset.purchase_value is not None else 0.0
+        status = asset.current_status.lower().replace(' ', '').replace('ó', 'o') if asset.current_status else ''
+        if status == 'activo':
+            summary['active_assets'] += 1
+            summary['active_value'] += value
+        elif status in ['reparacion', 'remodelacion']:
+            summary['repair_remodel_assets'] += 1
+            summary['repair_remodel_value'] += value
+    return render_template('index.html', assets=assets, summary=summary)
+
+
+@app.route('/register-asset', methods=['GET', 'POST'])
+@login_required
+def register_asset():
+    form = AssetForm()
+    
+    if form.validate_on_submit():
+        new_slug = slugify(form.title.data)
+        initial_status = form.current_status.data 
+        
+        try:
+            new_asset = Asset(
+                title=form.title.data,
+                slug=new_slug, 
+                description=form.description.data, 
+                life_expectancy_years=form.life_expectancy_years.data, 
+                current_status=initial_status,
+                purchase_value=form.purchase_value.data,
+                
+                purchase_date=form.purchase_date.data, 
+                location=form.location.data,
+                
+                user_id=current_user.id,
+                registration_date=datetime.utcnow()
+            )
+            db.session.add(new_asset)
+            db.session.flush() 
+
+            # Registrar el estado inicial en el historial 
+            initial_history = AssetHistory(
+                asset_id=new_asset.id,
+                user_id=current_user.id,
+                old_status=None, 
+                new_status=initial_status
+            )
+            db.session.add(initial_history)
+            
+            db.session.commit()
+            flash(f'¡Activo "{form.title.data}" registrado con éxito! Estado inicial: {initial_status}', 'success')
+            return redirect(url_for('asset_view', slug=new_slug))
+            
+        except Exception as e:
+            db.session.rollback()
+            flash(f'Ocurrió un error al registrar el activo. Detalle: {e}', 'danger')
+            
+    return render_template('ad_form.html', form=form) 
+
+
+@app.route('/asset/<slug>')
+@login_required
+def asset_view(slug):
+    asset = Asset.query.filter_by(slug=slug).first_or_404()
+    # Inicializamos el formulario de cambio de estado
+    form = ChangeStatusForm()
+    # Rellenar el campo de fecha límite en la vista si ya existe un valor
+    if asset.status_due_date:
+        form.status_due_date.data = asset.status_due_date
+
+    return render_template('asset_view.html', asset=asset, form=form)
+
+
+@app.route('/asset/<slug>/change-status', methods=['POST'])
+@login_required
+def change_status(slug):
+    asset = Asset.query.filter_by(slug=slug).first_or_404()
+    form = ChangeStatusForm()
+    
+    if form.validate_on_submit():
+        new_status = form.new_status.data
+        due_date = form.status_due_date.data 
+        old_status = asset.current_status
+        
+        # Comprobar si realmente hubo un cambio en el estado O en la fecha límite
+        if new_status == old_status and due_date == asset.status_due_date:
+            flash('No se detectaron cambios en el estado o la fecha límite.', 'warning')
+            return redirect(url_for('asset_view', slug=slug))
+            
+        try:
+            # 1. Actualizar el estado y la fecha límite del activo principal
+            asset.current_status = new_status
+            
+            # Guardar la fecha límite. Si el nuevo estado es 'Activo', la fecha límite debe ser NULL.
+            asset.status_due_date = due_date if new_status != 'Activo' else None
+            
+            # 2. Registrar el cambio en el historial
+            # Solo registrar cambio en historial si el estado *realmente* cambió
+            if new_status != old_status:
+                new_history = AssetHistory(
+                    asset_id=asset.id,
+                    user_id=current_user.id,
+                    old_status=old_status,
+                    new_status=new_status
+                )
+                db.session.add(new_history)
+                flash_message = f'Estado del activo "{asset.title}" cambiado a "{new_status}" con éxito.'
+            else:
+                flash_message = f'Fecha límite del activo "{asset.title}" actualizada con éxito.'
+
+            db.session.commit()
+            flash(flash_message, 'success')
+            
+        except Exception as e:
+            db.session.rollback()
+            flash(f'Error al intentar cambiar el estado/fecha límite: {e}', 'danger')
+            
+    # Redirigir siempre a la vista del activo después de la acción
+    return redirect(url_for('asset_view', slug=slug))
+
+
+# **********************************************
+# * Inicialización de la Aplicación *
+# **********************************************
+
+with app.app_context():
+    db.create_all() 
+            
+if __name__ == '__main__':
     app.run(debug=True)

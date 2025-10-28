@@ -1,34 +1,38 @@
 {% extends "base_template.html" %}
 
+{% block title %}Iniciar Sesión{% endblock %}
+
 {% block content %}
-<div class="form-container">
-    <h2>Acceder al Sistema</h2>
-    <form action="" method="post" novalidate>
-        {{ form.hidden_tag() }}
+    <h2 style="text-align: center; color: var(--primary-dark);">Iniciar Sesión</h2>
+    <div style="max-width: 400px; margin: 0 auto; padding: 20px; border: 1px solid var(--border-color); border-radius: 8px;">
+        <form method="POST" action="{{ url_for('login') }}">
+            
+            {{ form.hidden_tag() }}
+
+            <div style="margin-bottom: 15px;">
+                {{ form.username.label(class="form-label") }}
+                {{ form.username(class="form-control", placeholder="Ingresa tu usuario") }}
+                {% for error in form.username.errors %}
+                    <span style="color: red; font-size: 0.9em;">[{{ error }}]</span>
+                {% endfor %}
+            </div>
+
+            <div style="margin-bottom: 20px;">
+                {{ form.password.label(class="form-label") }}
+                {{ form.password(class="form-control", placeholder="Contraseña") }}
+                {% for error in form.password.errors %}
+                    <span style="color: red; font-size: 0.9em;">[{{ error }}]</span>
+                {% endfor %}
+            </div>
+
+            <div style="text-align: center;">
+                {{ form.submit(class="button-link") }}
+            </div>
+            
+        </form>
         
-        <div class="form-field">
-            {{ form.email.label(text="Correo Electrónico") }}
-            {{ form.email(placeholder="Correo Electrónico") }}
-            {% for error in form.email.errors %}
-                <span class="error-message">{{ error }}</span>
-            {% endfor %}
-        </div>
-        
-        <div class="form-field">
-            {{ form.password.label(text="Contraseña") }}
-            {{ form.password(placeholder="Contraseña") }}
-            {% for error in form.password.errors %}
-                <span class="error-message">{{ error }}</span>
-            {% endfor %}
-        </div>
-        
-        <div class="form-field" style="display: flex; align-items: center; margin-bottom: 25px;">
-            {{ form.remember_me(style="margin-right: 5px;") }}
-            {{ form.remember_me.label(text="Recordarme") }}
-        </div>
-        
-        {{ form.submit(class="form-submit", value="Acceder") }}
-    </form>
-    <p style="text-align: center; margin-top: 20px;">¿No tienes cuenta? <a href="{{ url_for('signup') }}">Regístrate aquí</a>.</p>
-</div>
+        <p style="text-align: center; margin-top: 15px; font-size: 0.9em;">
+            ¿No tienes cuenta? <a href="{{ url_for('signup') }}" style="color: var(--primary-dark); font-weight: bold;">Regístrate aquí</a>
+        </p>
+    </div>
 {% endblock %}

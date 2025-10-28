@@ -1,96 +1,72 @@
-import os
-import re
-from datetime import datetime
-from werkzeug.security import generate_password_hash, check_password_hash
+# =================================================================
+# src/anuncio/models.py (VERSION CON STATUS DUE DATE)
+# =================================================================
 from flask_login import UserMixin
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy import select
+from sqlalchemy import Column, Integer, String, Float, ForeignKey, DateTime, Text, Date
+from sqlalchemy.orm import relationship
+from datetime import datetime, date 
 
-# IMPORTAMOS la instancia de db desde __init__.py
 from . import db 
 
-# FUNCIÓN MANUAL DE SLUGIFY
-def _simple_slugify(text):
-    """Convierte texto a un slug simple (solo minúsculas, guiones)."""
-    text = text.lower()
-    text = re.sub(r'[^\w\s-]', '', text) 
-    text = re.sub(r'[-\s]+', '-', text)  
-    return text.strip('-')
-
 class User(UserMixin, db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(64), nullable=False)
-    email = db.Column(db.String(120), unique=True, nullable=False)
-    # CORRECCIÓN CRÍTICA: Aumentar a 256 para evitar StringDataRightTruncation
-    password_hash = db.Column(db.String(256), nullable=False) 
+    __tablename__ = 'user'
+    id = Column(Integer, primary_key=True)
+    username = Column(String(80), unique=True, nullable=False)
+    nit = Column(String(20), unique=True, nullable=True) 
+    email = Column(String(120), unique=True, nullable=True) 
+    password_hash = Column(String(120), nullable=False) 
     
-    # Relación cambiada a 'assets' (activos)
-    assets = db.relationship('Asset', backref='author', lazy='dynamic', cascade="all, delete-orphan") 
-
-    def set_password(self, password):
-        self.password_hash = generate_password_hash(password)
-
-    def check_password(self, password):
-        return check_password_hash(self.password_hash, password)
-
-    def save(self):
-        db.session.add(self)
-        db.session.commit()
+    # Relación con Activos y Historial
+    assets = relationship('Asset', back_populates='author', lazy=True)
     
-    @staticmethod
-    def get_by_email(email):
-        return db.session.scalar(select(User).where(User.email == email))
+    def __repr__(self):
+        return f'<User {self.username}>'
 
-    @staticmethod
-    def get_by_id(id):
-        return db.session.get(User, id)
-
-# Clase de Activo (Asset)
 class Asset(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
-    name = db.Column(db.String(128), nullable=False) 
-    description = db.Column(db.Text, nullable=False)
-    value = db.Column(db.Numeric(10, 2), nullable=False) 
-    slug = db.Column(db.String(128), unique=True, nullable=False) 
-    timestamp = db.Column(db.DateTime, index=True, default=datetime.utcnow)
+    __tablename__ = 'asset'
+    id = Column(Integer, primary_key=True)
+    title = Column(String(100), nullable=False)
+    slug = Column(String(100), unique=True, nullable=False) 
+    
+    description = Column(Text, nullable=True) 
+    life_expectancy_years = Column(Integer, default=10, nullable=False) 
+    
+    current_status = Column(String(50), default='Activo', nullable=False) 
+    purchase_value = Column(Float, default=0.0) 
+    
+    purchase_date = Column(Date, nullable=False, default=date.today) # Guarda solo la fecha
+    location = Column(String(100), nullable=False)
+    
+    # ***********************************
+    # * NUEVO CAMPO DE FECHA LÍMITE *
+    # ***********************************
+    status_due_date = Column(Date, nullable=True) # Fecha límite para cambio de estado
+    # ***********************************
+    
+    user_id = Column(Integer, ForeignKey('user.id'), nullable=False)
+    author = relationship('User', back_populates='assets')
+    
+    registration_date = Column(DateTime, default=datetime.utcnow) 
+    
+    # Relación con Historial de Cambios
+    history = relationship('AssetHistory', back_populates='asset', lazy='dynamic', order_by="AssetHistory.change_date.desc()")
+    
+    def __repr__(self): 
+        return f'<Asset {self.title}>'
 
-    def _generate_unique_slug(self, name): 
-        base_slug = _simple_slugify(name)
-        slug = base_slug
-        counter = 1
-        
-        # Buscamos por slug
-        while db.session.scalar(select(Asset).where(Asset.slug == slug)):
-            slug = f"{base_slug}-{counter}"
-            counter += 1
-        return slug
-
-    def save(self):
-        if not self.slug:
-            self.slug = self._generate_unique_slug(self.name)
-        
-        try:
-            db.session.add(self)
-            db.session.commit()
-        except IntegrityError:
-            db.session.rollback()
-            self.slug = self._generate_unique_slug(self.name) 
-            db.session.add(self)
-            db.session.commit()
-
-    @staticmethod
-    def get_by_slug(slug):
-        return db.session.scalar(select(Asset).where(Asset.slug == slug))
-
-    @staticmethod
-    def get_all():
-        return db.session.scalars(select(Asset).order_by(Asset.timestamp.desc())).all()
-
-    def public_url(self):
-        from flask import url_for
-        # Referencia la ruta 'asset_view'
-        return url_for('asset_view', slug=self.slug)
-
-def load_user(user_id):
-    return User.get_by_id(int(user_id))
+class AssetHistory(db.Model):
+    __tablename__ = 'asset_history'
+    id = Column(Integer, primary_key=True)
+    
+    asset_id = Column(Integer, ForeignKey('asset.id'), nullable=False)
+    asset = relationship('Asset', back_populates='history')
+    
+    user_id = Column(Integer, ForeignKey('user.id'), nullable=False)
+    user = relationship('User')
+    
+    old_status = Column(String(50), nullable=True)
+    new_status = Column(String(50), nullable=False)
+    change_date = Column(DateTime, default=datetime.utcnow)
+    
+    def __repr__(self):
+        return f'<History Asset:{self.asset_id} | New Status: {self.new_status}>'

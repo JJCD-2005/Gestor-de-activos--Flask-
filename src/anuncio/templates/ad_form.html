@@ -1,0 +1,55 @@
+{% extends "base_template.html" %}
+{% import "macros.html" as macros %}
+
+{% block title %}Registrar Nuevo Activo{% endblock %}
+
+{% block content %}
+<div class="content-card">
+    <h2 style="color: var(--primary-dark); border-bottom: none; margin-top: 0;">Registro de Nuevo Activo</h2>
+
+    <p style="color: var(--text-color-light); margin-bottom: 25px;">Utiliza este formulario para ingresar todos los detalles de un nuevo activo de la empresa.</p>
+
+    <form method="POST">
+        {{ form.hidden_tag() }}
+
+        {{ macros.render_field(form.title, 'Ej. Vehículo de Reparto #3') }}
+
+        <div class="form-group">
+            {{ form.purchase_date.label(class="form-label") }}
+            {{ form.purchase_date(class="form-control", type="date") }}
+            {% for error in form.purchase_date.errors %}
+                <span class="error-message">{{ error }}</span>
+            {% endfor %}
+        </div>
+        
+        {{ macros.render_field(form.location, 'Ej. Bodega Principal / Oficina 4A') }}
+        
+        {{ macros.render_field(form.purchase_value, 'Ej. 50000.00') }}
+
+        {{ macros.render_field(form.life_expectancy_years, 'Ej. 10') }}
+        
+        <div class="form-group">
+            {{ form.current_status.label(class="form-label") }}
+            {{ form.current_status(class="form-control") }}
+            {% for error in form.current_status.errors %}
+                <span class="error-message">{{ error }}</span>
+            {% endfor %}
+        </div>
+        
+        <div class="form-group">
+            {{ form.description.label(class="form-label") }}
+            {{ form.description(class="form-control-textarea", placeholder="Detalles, ubicación, número de serie, información de garantía, etc.") }}
+            {% for error in form.description.errors %}
+                <span class="error-message">{{ error }}</span>
+            {% endfor %}
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 30px;">
+            <button type="button" class="button-link" onclick="window.location.href='{{ url_for('index') }}'" style="background-color: var(--text-color); border: 1px solid var(--text-color);">
+                Cerrar
+            </button>
+            {{ form.submit(class="button-link") }}
+        </div>
+    </form>
+</div>
+{% endblock %}

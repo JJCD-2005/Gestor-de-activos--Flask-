@@ -1,45 +1,63 @@
 {% extends "base_template.html" %}
 
-{% block content %}
-<div class="form-container">
-    <h2>Registro de Usuario</h2>
-    <form action="" method="post" novalidate>
-        {{ form.hidden_tag() }}
-        
-        <div class="form-field">
-            {{ form.name.label(text="Nombre Completo") }}
-            {{ form.name(placeholder="Tu Nombre") }}
-            {% for error in form.name.errors %}
-                <span class="error-message">{{ error }}</span>
-            {% endfor %}
-        </div>
-        
-        <div class="form-field">
-            {{ form.email.label(text="Correo Electrónico") }}
-            {{ form.email(placeholder="Tu Correo Electrónico") }}
-            {% for error in form.email.errors %}
-                <span class="error-message">{{ error }}</span>
-            {% endfor %}
-        </div>
-        
-        <div class="form-field">
-            {{ form.password.label(text="Contraseña") }}
-            {{ form.password(placeholder="Contraseña") }}
-            {% for error in form.password.errors %}
-                <span class="error-message">{{ error }}</span>
-            {% endfor %}
-        </div>
+{% block title %}Registro de Usuario{% endblock %}
 
-        <div class="form-field">
-            {{ form.password2.label(text="Repetir Contraseña") }}
-            {{ form.password2(placeholder="Repetir Contraseña") }}
-            {% for error in form.password2.errors %}
-                <span class="error-message">{{ error }}</span>
-            {% endfor %}
-        </div>
+{% block content %}
+    <h2 style="text-align: center; color: var(--primary-dark);">Crear Nueva Cuenta</h2>
+    <div style="max-width: 450px; margin: 0 auto; padding: 25px; border: 1px solid var(--border-color); border-radius: 8px; box-shadow: 0 0 10px rgba(0, 0, 0, 0.05);">
         
-        {{ form.submit(class="form-submit", value="Registrar") }}
-    </form>
-    <p style="text-align: center; margin-top: 20px;">¿Ya tienes cuenta? <a href="{{ url_for('login') }}">Accede aquí</a>.</p>
-</div>
+        <form method="POST" action="{{ url_for('signup') }}">
+            
+            {{ form.hidden_tag() }}
+
+            <div class="form-group">
+                {{ form.username.label(class="form-label") }}
+                {{ form.username(class="form-control", placeholder="Nombre de Usuario") }}
+                {% for error in form.username.errors %}
+                    <span class="error-message">{{ error }}</span>
+                {% endfor %}
+            </div>
+
+            <div class="form-group">
+                {{ form.email.label(class="form-label") }}
+                {{ form.email(class="form-control", placeholder="Correo Electrónico") }}
+                {% for error in form.email.errors %}
+                    <span class="error-message">{{ error }}</span>
+                {% endfor %}
+            </div>
+            
+            <div class="form-group">
+                {{ form.nit.label(class="form-label") }}
+                {{ form.nit(class="form-control", placeholder="Número de Identificación Tributaria (NIT)") }}
+                {% for error in form.nit.errors %}
+                    <span class="error-message">{{ error }}</span>
+                {% endfor %}
+            </div>
+
+            <div class="form-group">
+                {{ form.password.label(class="form-label") }}
+                {{ form.password(class="form-control", placeholder="Contraseña") }}
+                {% for error in form.password.errors %}
+                    <span class="error-message">{{ error }}</span>
+                {% endfor %}
+            </div>
+
+            <div class="form-group">
+                {{ form.confirm_password.label(class="form-label") }}
+                {{ form.confirm_password(class="form-control", placeholder="Repetir Contraseña") }}
+                {% for error in form.confirm_password.errors %}
+                    <span class="error-message">{{ error }}</span>
+                {% endfor %}
+            </div>
+
+            <div style="text-align: center; margin-top: 25px;">
+                {{ form.submit(class="button-link") }}
+            </div>
+            
+            <p style="text-align: center; margin-top: 15px; font-size: 0.9em;">
+                ¿Ya tienes una cuenta? <a href="{{ url_for('login') }}" style="color: var(--primary-dark); font-weight: bold;">Inicia Sesión aquí</a>
+            </p>
+            
+        </form>
+    </div>
 {% endblock %}

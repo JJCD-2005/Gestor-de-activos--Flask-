@@ -1,26 +1,69 @@
 {% extends "base_template.html" %}
 
 {% block content %}
-    <h1 class="page-title">Listado de Activos Registrados</h1>
+    
+    <h2>Resumen de Activos por Estado</h2>
+    <div class="dashboard-summary">
+        
+        <div class="summary-card status-active">
+            <h3>Activo (Disponible)</h3>
+            <p>Total Activos: {{ summary.active_assets | default(0) }}</p>
+            <p>Valor Total: ${{ "{:,.2f}".format(summary.active_value | default(0)) }}</p>
+        </div>
+
+        <div class="summary-card status-remodelacion">
+            <h3>Remodelación / Reparación</h3>
+            <p>Total Activos: {{ summary.repair_remodel_assets | default(0) }}</p>
+            <p>Valor Total: ${{ "{:,.2f}".format(summary.repair_remodel_value | default(0)) }}</p>
+        </div>
+
+        <div class="summary-card total-summary">
+            <h3>Valor Global</h3>
+            <p>Total Activos: {{ summary.total_assets | default(0) }}</p>
+            <p>Valor Global: ${{ "{:,.2f}".format(summary.total_value | default(0)) }}</p>
+        </div>
+
+    </div>
+
+    <hr style="margin: 30px 0; border-color: var(--border-color);">
+
+    <h2>Listado de Activos</h2>
+    
     {% if assets %}
-        <div class="ad-list">
+        <div class="assets-list">
             {% for asset in assets %}
-                <div class="ad-card">
-                    <div>
-                        <h3>{{ asset.name }}</h3>
-                        <p class="ad-meta">Registrado por: {{ asset.author.name }} | {{ asset.timestamp.strftime('%Y-%m-%d') }}</p>
-                        <p>{{ asset.description[:100] }}...</p>
-                    </div>
-                    <div>
-                        <span class="ad-price">Valor: ${{ "{:,.2f}".format(asset.value) }}</span>
-                        <a href="{{ url_for('asset_view', slug=asset.slug) }}" class="ad-details-link">Ver Ficha</a>
-                    </div>
+                <div class="asset-card">
+                    <h2>
+                        <a href="{{ url_for('asset_view', slug=asset.slug) }}" class="asset-card-link">
+                            {{ asset.title | default("Sin Título") }}
+                        </a>
+                    </h2>
+                    
+                    <p>
+                        <strong>Autor:</strong> {{ asset.author.username | default("N/A") }}
+                    </p>
+                    
+                    <p>
+                        <strong>Valor de Compra:</strong> <span class="value">
+                            ${{ "{:,.2f}".format(asset.purchase_value | default(0)) }}
+                        </span>
+                    </p>
+                    
+                    <p>
+                        <strong>Estado:</strong> 
+                        <span class="status-box status-{{ asset.current_status | lower | replace(' ', '') | replace('ó', 'o') }}">
+                            {{ asset.current_status | default("Desconocido") }}
+                        </span>
+                    </p>
+                    
+                    <a href="{{ url_for('asset_view', slug=asset.slug) }}" class="asset-card-link-detail" style="display: block; margin-top: 10px; font-weight: bold; color: #fff;">
+                        Ver Detalles
+                    </a>
                 </div>
             {% endfor %}
         </div>
     {% else %}
-        <div class="flash-info" style="text-align: center;">
-            No hay activos registrados en el sistema. ¡Utiliza la opción "Registrar Activo" para empezar!
-        </div>
+        <p>No hay activos registrados en el sistema. ¡Utiliza la opción "Registrar Activo" para empezar!</p>
     {% endif %}
+
 {% endblock %}
