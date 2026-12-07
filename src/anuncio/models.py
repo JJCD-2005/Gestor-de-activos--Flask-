@@ -14,7 +14,7 @@ class User(UserMixin, db.Model):
     username = Column(String(80), unique=True, nullable=False)
     nit = Column(String(20), unique=True, nullable=True) 
     email = Column(String(120), unique=True, nullable=True) 
-    password_hash = Column(String(120), nullable=False) 
+    password_hash = Column(String(256), nullable=False) 
     
     # Relación con Activos y Historial
     assets = relationship('Asset', back_populates='author', lazy=True)

@@ -5,6 +5,8 @@ from datetime import datetime, date
 from flask import render_template, redirect, url_for, flash, request 
 from flask_login import LoginManager, login_user, logout_user, current_user, login_required
 from slugify import slugify 
+from werkzeug.security import generate_password_hash, check_password_hash
+import os
 
 from . import db, create_app 
 from .forms import LoginForm, SignupForm, AssetForm, ChangeStatusForm
@@ -85,17 +87,22 @@ def login():
     form = LoginForm() 
     if form.validate_on_submit():
         user = User.query.filter_by(username=form.username.data).first()
-        # NOTA: Usar password_hash directo es inseguro; en producción, usarías bcrypt.
-        if user and user.password_hash == form.password.data: 
+        if user and check_password_hash(user.password_hash, form.password.data):
             login_user(user)
             flash(f'¡Bienvenido, {user.username}!', 'success')
             next_page = request.args.get('next') 
-            return redirect(next_page or url_for('index'))
+            # solo rutas internas, para no redirigir a otros sitios
+            if not next_page or not next_page.startswith('/') or next_page.startswith(('//', '/\\')):
+                next_page = url_for('index')
+            return redirect(next_page)
         flash('Nombre de usuario o contraseña incorrectos.', 'danger')
     return render_template('login_form.html', form=form) 
 
 @app.route('/signup', methods=['GET', 'POST'])
 def signup():
+    if app.config['DEMO_MODE']:
+        flash('El registro está desactivado en la demo. Usa el usuario de prueba.', 'info')
+        return redirect(url_for('login'))
     if current_user.is_authenticated:
         return redirect(url_for('index'))
     form = SignupForm()
@@ -104,7 +111,7 @@ def signup():
             username=form.username.data,
             email=form.email.data,
             nit=form.nit.data,
-            password_hash=form.password.data 
+            password_hash=generate_password_hash(form.password.data)
         )
         db.session.add(new_user)
         db.session.commit()
@@ -191,7 +198,8 @@ def register_asset():
             
         except Exception as e:
             db.session.rollback()
-            flash(f'Ocurrió un error al registrar el activo. Detalle: {e}', 'danger')
+            app.logger.error(e)
+            flash('No se pudo registrar el activo. Revisa que no exista otro con el mismo título.', 'danger')
             
     return render_template('ad_form.html', form=form) 
 
@@ -251,7 +259,8 @@ def change_status(slug):
             
         except Exception as e:
             db.session.rollback()
-            flash(f'Error al intentar cambiar el estado/fecha límite: {e}', 'danger')
+            app.logger.error(e)
+            flash('No se pudo cambiar el estado.', 'danger')
             
     # Redirigir siempre a la vista del activo después de la acción
     return redirect(url_for('asset_view', slug=slug))
@@ -261,8 +270,29 @@ def change_status(slug):
 # * Inicialización de la Aplicación *
 # **********************************************
 
+def seed_demo():
+    """Usuario y activos ficticios para la demo pública."""
+    if User.query.first():
+        return
+    user = User(username='demo', password_hash=generate_password_hash('demo1234'))
+    db.session.add(user)
+    db.session.flush()
+    samples = [
+        ('Portátil de oficina', 'Bodega A', 2800000, 'Activo'),
+        ('Switch de 48 puertos', 'Cuarto de redes', 3500000, 'Activo'),
+        ('Impresora multifunción', 'Recepción', 900000, 'Reparación'),
+    ]
+    for title, location, value, status in samples:
+        db.session.add(Asset(title=title, slug=slugify(title), description='Activo de ejemplo.',
+                             location=location, purchase_value=value, current_status=status,
+                             user_id=user.id))
+    db.session.commit()
+
+
 with app.app_context():
-    db.create_all() 
+    db.create_all()
+    if app.config['DEMO_MODE']:
+        seed_demo()
             
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(debug=os.environ.get('FLASK_DEBUG') == '1')

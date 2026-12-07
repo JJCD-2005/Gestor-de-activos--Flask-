@@ -3,6 +3,8 @@
 # =================================================================
 from flask_sqlalchemy import SQLAlchemy
 from flask import Flask
+import os
+import secrets
 
 # 1. Crea la instancia de db (sin app, aún)
 db = SQLAlchemy()
@@ -12,7 +14,8 @@ def create_app():
     app = Flask(__name__)
 
     # Configuración de la app
-    app.config['SECRET_KEY'] = 'tu_clave_secreta_aqui_12345' 
+    app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
+    app.config['DEMO_MODE'] = os.environ.get('DEMO_MODE') == '1'
     app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///gestion_activos.db' 
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 

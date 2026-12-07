@@ -8,3 +8,7 @@ wheels/
 
 # venv
 .venv
+
+# bases de datos locales
+instance/
+*.db
